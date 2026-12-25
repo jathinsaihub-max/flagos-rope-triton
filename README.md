@@ -1,22 +1,35 @@
-# Fused RoPE kernel in Triton
+# Fused RoPE, RMSNorm and SiLU-Mul Triton Kernels
 
-Fused rotary position embedding (RoPE) for q and k in a single Triton launch.
-Built for the FlagOS Open Computing Global Challenge (Season 2), Track 1: SGLang operators.
+FlagOS Open Computing Global Challenge (Season 2), Track 1: SGLang operators.
 
-## Results
-fp16, D=128, GPU T4. Compared against my earlier two-launch Triton kernel.
-
-| T | old (ms) | fused (ms) | speedup | max diff |
-|---|---|---|---|---|
-| 1 | 0.0062 | 0.0042 | 1.5x | 0.0000 |
-| 64 | 0.0098 | 0.0078 | 1.26x | 0.0000 |
-| 1024 | 0.0599 | 0.0573 | 1.05x | 0.0000 |
-| 4096 | 0.2492 | 0.2470 | 1.01x | 0.0000 |
-
-Best num_warps: 4 for T < 8, otherwise 1.
+Three Triton kernels tested on a Kaggle Tesla T4. All correctness tests passed.
 
 ## Files
-- `1st-hackathon.ipynb`: kernel, correctness check and benchmark.
+- `repo/`: the three kernels and result CSVs
+- `notebooke86e8753a6 (2).ipynb`: latest notebook
+- `1st-hackathon.ipynb`: earlier RoPE work
+
+## Kernel speedups
+| Kernel | float16 | float32 | bfloat16* |
+|---|---|---|---|
+| RoPE | 1.8-2.6x | 4.0-9.1x | 7.2-14.0x |
+| RMSNorm | 0.99-1.09x | 1.21-1.69x | 1.29-2.16x |
+| SiLU-and-mul | 0.86-1.00x | 1.03-1.73x | 1.25-2.00x |
+
+float16 and float32: vs torch.compile. *bfloat16: vs eager PyTorch.
+
+## Real model
+Qwen2.5-0.5B, float16, batch 8x512. Baseline: uncompiled Hugging Face model.
+
+- RoPE swap: no clear speedup. 0.954x to 1.053x over 5 runs, 99.63% top-1 match.
+- RMSNorm swap: 0.961x (single run), 99.61% top-1 match.
+
+## Why there was no speedup
+In one profiled forward pass, RMSNorm took 3.7% of GPU time, RoPE 1.7% and
+SiLU 0.8% (multiply excluded). Removing all three would give only about 1.07x.
+
+## Limitations
+One GPU, one small model, not tested inside SGLang.
 
 ## Credits
-Uses Triton and PyTorch. Targets operators from SGLang.
+Uses Triton and PyTorch.
